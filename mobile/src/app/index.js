@@ -1,194 +1,142 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import {
   View,
   Text,
+  TextInput,
   StyleSheet,
   TouchableOpacity,
-  FlatList,
   ActivityIndicator,
-  RefreshControl,
+  KeyboardAvoidingView,
+  Platform,
 } from "react-native";
-import { useRouter } from "expo-router";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { getSessions, takeQueue, getPatient } from "../services/api";
+import { useAuth } from "../context/auth";
+import { PRIMARY } from "../constants/warna";
 
-const PRIMARY = "#2563eb";
-
-const MONTHS = [
-  "Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
-  "Jul", "Agu", "Sep", "Okt", "Nov", "Des",
-];
-
-// "2026-12-15" -> "15 Des 2026"
-function formatDate(value) {
-  if (!value) return "-";
-  const [year, month, day] = value.split("-");
-  return Number(day) + " " + MONTHS[Number(month) - 1] + " " + year;
-}
-
-export default function Home() {
-  const router = useRouter();
-  const patient = getPatient();
-  const [sessions, setSessions] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+export default function Login() {
+  const { signIn } = useAuth();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState(null);
-  const [takingId, setTakingId] = useState(null);
+  const [loading, setLoading] = useState(false);
 
-  const load = useCallback(async () => {
-    try {
-      setSessions(await getSessions());
-      setError(null);
-    } catch (e) {
-      setError(e.message);
+  const onSubmit = async () => {
+    if (!email.trim() || !password) {
+      setError("Email dan password harus diisi");
+      return;
     }
-  }, []);
-
-  useEffect(() => {
-    load().finally(() => setLoading(false));
-  }, [load]);
-
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await load();
-    setRefreshing(false);
-  };
-
-  const onTakeQueue = async (sessionId) => {
-    setTakingId(sessionId);
+    setLoading(true);
     setError(null);
     try {
-      const queue = await takeQueue(sessionId);
-      router.push({ pathname: "/status", params: { id: String(queue.id) } });
+      // kalau berhasil, layout otomatis pindah ke beranda
+      await signIn(email.trim(), password);
     } catch (e) {
       setError(e.message);
-    } finally {
-      setTakingId(null);
+      setLoading(false);
     }
   };
 
-  const header = (
-    <View style={styles.header}>
-      {patient && (
-        <View style={styles.card}>
-          <Text style={styles.greeting}>Halo, {patient.name}</Text>
-          <Text style={styles.profileLine}>NIK: {patient.nik}</Text>
-          <Text style={styles.profileLine}>No. HP: {patient.phone}</Text>
-        </View>
-      )}
-      <Text style={styles.title}>Sesi Pelayanan</Text>
-      {error && <Text style={styles.errorText}>{error}</Text>}
-    </View>
-  );
-
-  if (loading) {
-    return (
-      <View style={[styles.screen, styles.center]}>
-        <ActivityIndicator size="large" color={PRIMARY} />
-      </View>
-    );
-  }
-
   return (
-    <FlatList
+    <KeyboardAvoidingView
       style={styles.screen}
-      contentContainerStyle={styles.list}
-      data={sessions}
-      keyExtractor={(item) => String(item.id)}
-      ListHeaderComponent={header}
-      ListEmptyComponent={
-        <Text style={styles.empty}>Belum ada sesi pelayanan</Text>
-      }
-      refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-      }
-      renderItem={({ item }) => (
-        <View style={styles.card}>
-          <View style={styles.cardTop}>
-            <Text style={styles.date}>{formatDate(item.date)}</Text>
-            <View
-              style={[
-                styles.badge,
-                { backgroundColor: item.isOpen ? "#22c55e" : "#9ca3af" },
-              ]}
-            >
-              <Text style={styles.badgeText}>
-                {item.isOpen ? "BUKA" : "TUTUP"}
-              </Text>
-            </View>
-          </View>
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      <View style={styles.card}>
+        {/* Tempat ikon/logo. Isi View ini nanti, contoh:
+            <Image source={require("../../assets/logo.png")} style={styles.logoImage} /> */}
+        <View style={styles.logo} />
 
-          <View style={styles.row}>
-            <MaterialCommunityIcons name="clock-outline" size={20} color={PRIMARY} />
-            <Text style={styles.rowText}>
-              {item.startTime} - {item.endTime}
-            </Text>
-          </View>
+        <Text style={styles.title}>Masuk</Text>
+        <Text style={styles.subtitle}>Sistem Pendaftaran Antrean Klinik</Text>
 
-          <View style={styles.row}>
-            <MaterialCommunityIcons name="account-group-outline" size={20} color={PRIMARY} />
-            <Text style={styles.rowText}>
-              Sisa kuota: {item.remainingQuota} dari {item.quota}
-            </Text>
-          </View>
+        <Text style={styles.label}>Email</Text>
+        <TextInput
+          style={styles.input}
+          value={email}
+          onChangeText={setEmail}
+          placeholder="nama@email.com"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          editable={!loading}
+        />
 
-          {item.isOpen && (
-            <TouchableOpacity
-              style={[styles.button, takingId === item.id && styles.buttonOff]}
-              onPress={() => onTakeQueue(item.id)}
-              disabled={takingId !== null}
-            >
-              {takingId === item.id ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Text style={styles.buttonText}>Ambil Antrean</Text>
-              )}
-            </TouchableOpacity>
+        <Text style={styles.label}>Password</Text>
+        <TextInput
+          style={styles.input}
+          value={password}
+          onChangeText={setPassword}
+          placeholder="Password"
+          secureTextEntry
+          autoCapitalize="none"
+          editable={!loading}
+          onSubmitEditing={onSubmit}
+        />
+
+        {error && <Text style={styles.errorText}>{error}</Text>}
+
+        <TouchableOpacity
+          style={[styles.button, loading && styles.buttonOff]}
+          onPress={onSubmit}
+          disabled={loading}
+        >
+          {loading ? (
+            <ActivityIndicator color="#fff" />
+          ) : (
+            <Text style={styles.buttonText}>Masuk</Text>
           )}
-        </View>
-      )}
-    />
+        </TouchableOpacity>
+      </View>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#f8fafc" },
-  center: { alignItems: "center", justifyContent: "center" },
-  list: { padding: 16, gap: 16 },
-  header: { gap: 12 },
+  screen: {
+    flex: 1,
+    backgroundColor: "#f8fafc",
+    padding: 16,
+    justifyContent: "center",
+  },
   card: {
     backgroundColor: "#fff",
     borderRadius: 16,
-    padding: 20,
-    gap: 10,
+    padding: 24,
+    gap: 8,
     shadowColor: "#000",
     shadowOpacity: 0.08,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 2 },
     elevation: 3,
   },
-  greeting: { fontSize: 20, fontWeight: "700", color: "#111827" },
-  profileLine: { fontSize: 14, color: "#6b7280" },
-  title: { fontSize: 18, fontWeight: "700", color: "#111827" },
-  errorText: { fontSize: 14, color: "#ef4444" },
-  empty: { fontSize: 14, color: "#6b7280", textAlign: "center" },
-  cardTop: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
+  logo: {
+    width: 72,
+    height: 72,
+    borderRadius: 20,
+    backgroundColor: "#dbeafe",
+    alignSelf: "center",
+    marginBottom: 8,
   },
-  date: { fontSize: 18, fontWeight: "700", color: "#111827" },
-  badge: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999 },
-  badgeText: { color: "#fff", fontWeight: "700", fontSize: 12 },
-  row: { flexDirection: "row", alignItems: "center", gap: 8 },
-  rowText: { fontSize: 15, color: "#374151" },
+  logoImage: { width: 72, height: 72 },
+  title: { fontSize: 28, fontWeight: "800", color: PRIMARY },
+  subtitle: { fontSize: 14, color: "#6b7280", marginBottom: 12 },
+  label: { fontSize: 14, fontWeight: "600", color: "#374151", marginTop: 4 },
+  input: {
+    height: 48,
+    borderWidth: 1,
+    borderColor: "#d1d5db",
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    fontSize: 16,
+    color: "#111827",
+  },
+  errorText: { fontSize: 14, color: "#ef4444", marginTop: 4 },
   button: {
     height: 48,
     borderRadius: 12,
     backgroundColor: PRIMARY,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: 6,
+    marginTop: 12,
   },
   buttonOff: { opacity: 0.6 },
   buttonText: { color: "#fff", fontWeight: "700", fontSize: 16 },
