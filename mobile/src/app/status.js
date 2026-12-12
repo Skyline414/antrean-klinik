@@ -7,21 +7,12 @@ import {
 } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import BadgeStatus from "../components/BadgeStatus";
+import { PRIMARY, statusColors } from "../constants/warna";
+import { formatNumber } from "../utils/format";
 import { getQueueStatus } from "../services/api";
 
 const POLL_MS = 5000;
-
-const statusColors = {
-  Menunggu: "#eab308",
-  Dipanggil: "#f97316",
-  Dilayani: "#3b82f6",
-  Selesai: "#22c55e",
-  Batal: "#9ca3af",
-};
-
-const PRIMARY = "#2563eb";
-
-const formatNumber = (n) => (n == null ? "-" : String(n));
 
 export default function QueueStatus() {
   // id antrean dikirim dari layar sebelumnya: /status?id=1
@@ -73,8 +64,6 @@ export default function QueueStatus() {
     );
   }
 
-  const color = statusColors[queue.status] ?? "#9ca3af";
-
   return (
     <View style={styles.screen}>
       {error && <Text style={styles.errorText}>{error}</Text>}
@@ -83,9 +72,10 @@ export default function QueueStatus() {
         <Text style={styles.label}>Nomor Antrean Anda</Text>
         <Text style={styles.number}>{formatNumber(queue.number)}</Text>
 
-        <View style={[styles.badge, { backgroundColor: color }]}>
-          <Text style={styles.badgeText}>{queue.status.toUpperCase()}</Text>
-        </View>
+        <BadgeStatus
+          label={queue.status.toUpperCase()}
+          color={statusColors[queue.status] ?? statusColors.Batal}
+        />
       </View>
 
       <View style={styles.card}>
@@ -134,13 +124,6 @@ const styles = StyleSheet.create({
     textAlign: "center",
     marginVertical: 8,
   },
-  badge: {
-    alignSelf: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 6,
-    borderRadius: 999,
-  },
-  badgeText: { color: "#fff", fontWeight: "700", fontSize: 14 },
   row: { flexDirection: "row", alignItems: "center", gap: 12 },
   rowBody: { flex: 1 },
   value: { fontSize: 22, fontWeight: "700", color: "#111827" },
