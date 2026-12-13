@@ -8,7 +8,7 @@ import {
   RefreshControl,
 } from "react-native";
 import { useRouter } from "expo-router";
-import KartuSesi from "../components/KartuSesi";
+import SessionCard from "../components/SessionCard";
 import { PRIMARY } from "../constants/warna";
 import { getSessions, takeQueue, getPatient } from "../services/api";
 
@@ -89,7 +89,7 @@ export default function Home() {
         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
       }
       renderItem={({ item }) => (
-        <KartuSesi
+        <SessionCard
           session={item}
           loading={takingId === item.id}
           disabled={takingId !== null}

@@ -1,10 +1,10 @@
-import { View, ActivityIndicator } from "react-native";
+import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native";
 import { Stack } from "expo-router";
 import { AuthProvider, useAuth } from "../context/auth";
 import { PRIMARY } from "../constants/warna";
 
 function RootStack() {
-  const { ready, loggedIn } = useAuth();
+  const { ready, loggedIn, signOut } = useAuth();
 
   // tunggu sampai token selesai dicek
   if (!ready) {
@@ -18,7 +18,19 @@ function RootStack() {
   return (
     <Stack>
       <Stack.Protected guard={loggedIn} redirectTo="index">
-        <Stack.Screen name="beranda" options={{ title: "Beranda" }} />
+        <Stack.Screen
+          name="beranda"
+          options={{
+            title: "Beranda",
+            headerRight: () => (
+              <TouchableOpacity onPress={signOut} hitSlop={10}>
+                <Text style={{ color: PRIMARY, fontSize: 16, fontWeight: "600" }}>
+                  Keluar
+                </Text>
+              </TouchableOpacity>
+            ),
+          }}
+        />
         <Stack.Screen name="status" options={{ title: "Status Antrean" }} />
       </Stack.Protected>
       <Stack.Protected guard={!loggedIn} redirectTo="beranda">

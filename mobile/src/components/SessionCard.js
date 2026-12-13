@@ -6,7 +6,7 @@ import { formatDate, formatTimeRange } from "../utils/format";
 
 // Kartu satu sesi pelayanan.
 // loading: kartu ini sedang mengambil antrean. disabled: tombol dikunci.
-export default function KartuSesi({ session, loading, disabled, onTake }) {
+export default function SessionCard({ session, loading, disabled, onTake }) {
   return (
     <View style={styles.card}>
       <View style={styles.top}>
