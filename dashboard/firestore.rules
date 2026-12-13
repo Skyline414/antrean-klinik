@@ -1,0 +1,208 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny all paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && isVerified() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && isVerified() && request.auth.token.email == 'ridhomudha@gmail.com';
+    }
+
+    // Validation Blueprints
+    function isValidStaffProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'counterName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'counterName', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.counterName is string && data.counterName.size() >= 1 && data.counterName.size() <= 60
+        && data.role == 'staff'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClinicQueue(data) {
+      return data.keys().hasAll([
+        'ownerId', 'clinicName', 'counterName', 'prefix',
+        'currentNumber', 'currentCode', 'currentPatientLabel', 'currentServiceUnit',
+        'nextTicketNumber', 'calledCount', 'updatedByName', 'createdAt', 'updatedAt'
+      ])
+        && data.keys().hasOnly([
+        'ownerId', 'clinicName', 'counterName', 'prefix',
+        'currentNumber', 'currentCode', 'currentPatientLabel', 'currentServiceUnit',
+        'nextTicketNumber', 'calledCount', 'updatedByName', 'createdAt', 'updatedAt'
+      ])
+        && isValidId(data.ownerId)
+        && data.clinicName is string && data.clinicName.size() >= 1 && data.clinicName.size() <= 100
+        && data.counterName is string && data.counterName.size() >= 1 && data.counterName.size() <= 60
+        && data.prefix is string && data.prefix.size() >= 1 && data.prefix.size() <= 5 && data.prefix.matches('^[A-Z0-9]+$')
+        && data.currentNumber is int && data.currentNumber >= 0 && data.currentNumber <= 99999
+        && data.currentCode is string && data.currentCode.size() >= 1 && data.currentCode.size() <= 20
+        && data.currentPatientLabel is string && data.currentPatientLabel.size() >= 1 && data.currentPatientLabel.size() <= 100
+        && data.currentServiceUnit is string && data.currentServiceUnit.size() >= 1 && data.currentServiceUnit.size() <= 60
+        && data.nextTicketNumber is int && data.nextTicketNumber >= 1 && data.nextTicketNumber <= 99999
+        && data.calledCount is int && data.calledCount >= 0 && data.calledCount <= 99999
+        && data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidQueueTicket(data) {
+      return data.keys().hasAll([
+        'ownerId', 'clinicId', 'ticketNumber', 'displayCode',
+        'patientLabel', 'serviceUnit', 'status', 'notes', 'createdAt', 'updatedAt'
+      ])
+        && data.keys().hasOnly([
+        'ownerId', 'clinicId', 'ticketNumber', 'displayCode',
+        'patientLabel', 'serviceUnit', 'status', 'notes', 'createdAt', 'updatedAt'
+      ])
+        && isValidId(data.ownerId)
+        && isValidId(data.clinicId)
+        && data.ticketNumber is int && data.ticketNumber >= 1 && data.ticketNumber <= 99999
+        && data.displayCode is string && data.displayCode.size() >= 1 && data.displayCode.size() <= 20
+        && data.patientLabel is string && data.patientLabel.size() >= 1 && data.patientLabel.size() <= 100
+        && data.serviceUnit is string && data.serviceUnit.size() >= 1 && data.serviceUnit.size() <= 60
+        && data.status in ['waiting', 'called', 'completed', 'skipped']
+        && data.notes is string && data.notes.size() <= 160
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Staff Profiles
+    match /staff_profiles/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidStaffProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && (isOwner(userId) || isAdmin())
+        && isValidStaffProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'counterName', 'updatedAt']);
+      allow delete: if isAdmin();
+    }
+
+    // Clinic Queues
+    match /clinics/{clinicId} {
+      allow get: if isValidId(clinicId) && isSignedIn() && isVerified() && (clinicId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && isVerified() && (resource.data.ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isValidId(clinicId)
+        && isSignedIn() && isVerified()
+        && clinicId == request.auth.uid
+        && isValidClinicQueue(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(clinicId)
+        && isSignedIn() && isVerified()
+        && isValidClinicQueue(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            existing().ownerId == request.auth.uid && (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'currentNumber', 'currentCode', 'currentPatientLabel', 'currentServiceUnit',
+                'nextTicketNumber', 'calledCount', 'updatedByName', 'updatedAt'
+              ])
+              || incoming().diff(existing()).affectedKeys().hasOnly([
+                'clinicName', 'counterName', 'prefix', 'updatedByName', 'updatedAt'
+              ])
+            )
+          )
+        );
+
+      allow delete: if isValidId(clinicId) && isAdmin();
+
+      // Queue Tickets Subcollection
+      match /queue_items/{itemId} {
+        allow get: if isValidId(clinicId) && isValidId(itemId)
+          && isSignedIn() && isVerified()
+          && (clinicId == request.auth.uid || existing().ownerId == request.auth.uid || isAdmin());
+
+        allow list: if isSignedIn() && isVerified()
+          && (resource.data.ownerId == request.auth.uid || isAdmin());
+
+        allow create: if isValidId(clinicId) && isValidId(itemId)
+          && isSignedIn() && isVerified()
+          && isValidQueueTicket(incoming())
+          && incoming().ownerId == request.auth.uid
+          && incoming().clinicId == clinicId
+          && incoming().status == 'waiting'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/clinics/$(clinicId))
+          && getAfter(/databases/$(database)/documents/clinics/$(clinicId)).data.ownerId == request.auth.uid;
+
+        allow update: if isValidId(clinicId) && isValidId(itemId)
+          && isSignedIn() && isVerified()
+          && isValidQueueTicket(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().clinicId == existing().clinicId
+          && incoming().ticketNumber == existing().ticketNumber
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin()
+            || (
+              existing().ownerId == request.auth.uid
+              && existing().status in ['waiting', 'called']
+              && (
+                (
+                  existing().status == 'waiting'
+                  && incoming().status == 'called'
+                  && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                )
+                || (
+                  existing().status in ['waiting', 'called']
+                  && incoming().status in ['completed', 'skipped']
+                  && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                )
+              )
+            )
+          );
+
+        allow delete: if isValidId(clinicId) && isValidId(itemId)
+          && isSignedIn() && isVerified()
+          && (existing().ownerId == request.auth.uid || isAdmin());
+      }
+    }
+  }
+}

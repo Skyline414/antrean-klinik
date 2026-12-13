@@ -1,0 +1,6 @@
+{
+  "name": "Antrian Klinik — Dashboard Petugas",
+  "description": "Dashboard petugas klinik untuk memanggil nomor antrian pasien dan memantau daftar antrian berikutnya.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

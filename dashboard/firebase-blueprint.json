@@ -1,0 +1,230 @@
+{
+  "entities": {
+    "StaffProfile": {
+      "title": "StaffProfile",
+      "description": "Authenticated clinic staff member profile and assigned counter.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the staff member.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name of the clinic staff member.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "counterName": {
+          "type": "string",
+          "description": "Active counter or room label.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "role": {
+          "type": "string",
+          "enum": ["staff"],
+          "description": "Access role assigned to the staff account."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Profile creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Profile last update timestamp."
+        }
+      },
+      "required": ["uid", "displayName", "counterName", "role", "createdAt", "updatedAt"]
+    },
+    "ClinicQueue": {
+      "title": "ClinicQueue",
+      "description": "Active queue counter state for a clinic staff workspace.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Staff UID owning this clinic queue session.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clinicName": {
+          "type": "string",
+          "description": "Clinic facility name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "counterName": {
+          "type": "string",
+          "description": "Active counter or polyclinic unit.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "prefix": {
+          "type": "string",
+          "description": "Queue ticket letter prefix.",
+          "minLength": 1,
+          "maxLength": 5,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "currentNumber": {
+          "type": "integer",
+          "description": "Numeric value of the currently called ticket."
+        },
+        "currentCode": {
+          "type": "string",
+          "description": "Formatted queue code currently being called (e.g. A-001).",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "currentPatientLabel": {
+          "type": "string",
+          "description": "Patient label or queue category for the active number.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "currentServiceUnit": {
+          "type": "string",
+          "description": "Polyclinic or service unit currently serving.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "nextTicketNumber": {
+          "type": "integer",
+          "description": "Sequential counter for issuing new tickets."
+        },
+        "calledCount": {
+          "type": "integer",
+          "description": "Total number of tickets called in the current session."
+        },
+        "updatedByName": {
+          "type": "string",
+          "description": "Name of staff member who performed the last call.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Queue creation server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last queue update server timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "clinicName",
+        "counterName",
+        "prefix",
+        "currentNumber",
+        "currentCode",
+        "currentPatientLabel",
+        "currentServiceUnit",
+        "nextTicketNumber",
+        "calledCount",
+        "updatedByName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "QueueTicket": {
+      "title": "QueueTicket",
+      "description": "Individual patient queue entry waiting or called.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Staff UID owning the parent clinic queue.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clinicId": {
+          "type": "string",
+          "description": "Parent clinic document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ticketNumber": {
+          "type": "integer",
+          "description": "Sequential ticket integer."
+        },
+        "displayCode": {
+          "type": "string",
+          "description": "Formatted queue number (e.g. A-002).",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "patientLabel": {
+          "type": "string",
+          "description": "Short patient display name or label.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "serviceUnit": {
+          "type": "string",
+          "description": "Target polyclinic unit.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "status": {
+          "type": "string",
+          "enum": ["waiting", "called", "completed", "skipped"],
+          "description": "Current status of the queue ticket."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Short visit note.",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Ticket registration server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Ticket last update server timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "clinicId",
+        "ticketNumber",
+        "displayCode",
+        "patientLabel",
+        "serviceUnit",
+        "status",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/staff_profiles/{userId}": {
+      "schema": { "$ref": "#/entities/StaffProfile" },
+      "description": "Clinic staff workspace profile keyed by Firebase Auth UID."
+    },
+    "/clinics/{clinicId}": {
+      "schema": { "$ref": "#/entities/ClinicQueue" },
+      "description": "Active clinic queue counter state keyed by staff workspace ID."
+    },
+    "/clinics/{clinicId}/queue_items/{itemId}": {
+      "schema": { "$ref": "#/entities/QueueTicket" },
+      "description": "Subcollection of patient queue tickets ordered by ticketNumber."
+    }
+  }
+}
