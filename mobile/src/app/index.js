@@ -7,7 +7,8 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   KeyboardAvoidingView,
-  Platform,
+  ScrollView,
+  Image,
 } from "react-native";
 import { useAuth } from "../context/auth";
 import { PRIMARY } from "../constants/warna";
@@ -36,67 +37,67 @@ export default function Login() {
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.screen}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
-      <View style={styles.card}>
-        {/* Tempat ikon/logo. Isi View ini nanti, contoh:
-            <Image source={require("../../assets/logo.png")} style={styles.logoImage} /> */}
-        <View style={styles.logo} />
+    <KeyboardAvoidingView style={styles.screen} behavior="padding">
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={styles.card}>
+          <Image
+            source={require("../../assets/new-icon.png")}
+            style={styles.logoImage}
+            resizeMode="contain"
+          />
 
-        <Text style={styles.title}>Masuk</Text>
-        <Text style={styles.subtitle}>Sistem Pendaftaran Antrean Klinik</Text>
+          <Text style={styles.title}>Masuk</Text>
+          <Text style={styles.subtitle}>Sistem Pendaftaran Antrean Klinik</Text>
 
-        <Text style={styles.label}>Email</Text>
-        <TextInput
-          style={styles.input}
-          value={email}
-          onChangeText={setEmail}
-          placeholder="nama@email.com"
-          keyboardType="email-address"
-          autoCapitalize="none"
-          autoCorrect={false}
-          editable={!loading}
-        />
+          <Text style={styles.label}>Email</Text>
+          <TextInput
+            style={styles.input}
+            value={email}
+            onChangeText={setEmail}
+            placeholder="nama@email.com"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            editable={!loading}
+          />
 
-        <Text style={styles.label}>Password</Text>
-        <TextInput
-          style={styles.input}
-          value={password}
-          onChangeText={setPassword}
-          placeholder="Password"
-          secureTextEntry
-          autoCapitalize="none"
-          editable={!loading}
-          onSubmitEditing={onSubmit}
-        />
+          <Text style={styles.label}>Password</Text>
+          <TextInput
+            style={styles.input}
+            value={password}
+            onChangeText={setPassword}
+            placeholder="Password"
+            secureTextEntry
+            autoCapitalize="none"
+            editable={!loading}
+            onSubmitEditing={onSubmit}
+          />
 
-        {error && <Text style={styles.errorText}>{error}</Text>}
+          {error && <Text style={styles.errorText}>{error}</Text>}
 
-        <TouchableOpacity
-          style={[styles.button, loading && styles.buttonOff]}
-          onPress={onSubmit}
-          disabled={loading}
-        >
-          {loading ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={styles.buttonText}>Masuk</Text>
-          )}
-        </TouchableOpacity>
-      </View>
+          <TouchableOpacity
+            style={[styles.button, loading && styles.buttonOff]}
+            onPress={onSubmit}
+            disabled={loading}
+          >
+            {loading ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <Text style={styles.buttonText}>Masuk</Text>
+            )}
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: "#f8fafc",
-    padding: 16,
-    justifyContent: "center",
-  },
+  screen: { flex: 1, backgroundColor: "#f8fafc" },
+  content: { flexGrow: 1, padding: 16, justifyContent: "center" },
   card: {
     backgroundColor: "#fff",
     borderRadius: 16,
@@ -108,15 +109,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     elevation: 3,
   },
-  logo: {
-    width: 72,
-    height: 72,
-    borderRadius: 20,
-    backgroundColor: "#dbeafe",
-    alignSelf: "center",
-    marginBottom: 8,
-  },
-  logoImage: { width: 72, height: 72 },
+  logoImage: { width: 72, height: 72, alignSelf: "center", marginBottom: 8 },
   title: { fontSize: 28, fontWeight: "800", color: PRIMARY },
   subtitle: { fontSize: 14, color: "#6b7280", marginBottom: 12 },
   label: { fontSize: 14, fontWeight: "600", color: "#374151", marginTop: 4 },
