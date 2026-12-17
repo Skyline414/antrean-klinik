@@ -1,511 +1,276 @@
-import {
-  collection,
-  deleteDoc,
-  doc,
-  getDoc,
-  limit,
-  onSnapshot,
-  query,
-  runTransaction,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-  writeBatch,
-  type Unsubscribe,
-} from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../lib/firebase';
-import type { ClinicQueue, QueueTicket } from '../types/queue';
+import type {
+  AntreanItem,
+  CallNextResponse,
+  PetugasUser,
+  SessionLiveSnapshot,
+  SesiPelayanan,
+  TokenResponse,
+} from '../types/queue';
 
-function sanitizeText(value: string, maxLength: number, fallback: string): string {
-  const cleaned = value.trim().replace(/\s+/g, ' ');
-  if (!cleaned) return fallback;
-  return cleaned.slice(0, maxLength);
-}
+const TOKEN_STORAGE_KEY = 'klinik_petugas_token';
+const USER_STORAGE_KEY = 'klinik_petugas_user';
 
-export function formatQueueCode(prefix: string, num: number): string {
-  if (num <= 0) return '---';
-  const cleanPrefix = prefix.replace(/[^A-Z0-9]/g, '').slice(0, 5) || 'A';
-  return `${cleanPrefix}-${String(num).padStart(3, '0')}`;
-}
+const API_BASE_URL = (
+  (import.meta as unknown as { env?: Record<string, string | undefined> }).env
+    ?.VITE_API_BASE_URL || ''
+).replace(/\/+$/, '');
 
-export async function ensureStaffAndClinicInitialized(
-  uid: string,
-  displayName: string
-): Promise<void> {
-  const safeName = sanitizeText(displayName, 100, 'Petugas Klinik');
-  const staffPath = `staff_profiles/${uid}`;
-  const clinicPath = `clinics/${uid}`;
+export class ApiError extends Error {
+  status: number;
 
-  try {
-    const staffRef = doc(db, 'staff_profiles', uid);
-    const staffSnap = await getDoc(staffRef);
-    if (!staffSnap.exists()) {
-      await setDoc(staffRef, {
-        uid,
-        displayName: safeName,
-        counterName: 'Poli Umum · Loket 1',
-        role: 'staff',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, staffPath);
-  }
-
-  try {
-    const clinicRef = doc(db, 'clinics', uid);
-    const clinicSnap = await getDoc(clinicRef);
-    if (!clinicSnap.exists()) {
-      await setDoc(clinicRef, {
-        ownerId: uid,
-        clinicName: 'Klinik Pratama Sehat',
-        counterName: 'Poli Umum · Loket 1',
-        prefix: 'A',
-        currentNumber: 0,
-        currentCode: '---',
-        currentPatientLabel: 'Belum ada nomor dipanggil',
-        currentServiceUnit: 'Poli Umum',
-        nextTicketNumber: 1,
-        calledCount: 0,
-        updatedByName: safeName,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, clinicPath);
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
   }
 }
 
-export function subscribeClinicQueue(
-  uid: string,
-  onData: (clinic: ClinicQueue | null) => void,
-  onError: (err: Error) => void
-): Unsubscribe {
-  const path = `clinics/${uid}`;
-  const clinicRef = doc(db, 'clinics', uid);
-  return onSnapshot(
-    clinicRef,
-    (snapshot) => {
-      if (!snapshot.exists()) {
-        onData(null);
-        return;
+export function getStoredToken(): string | null {
+  try {
+    return window.localStorage.getItem(TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function getStoredUser(): PetugasUser | null {
+  try {
+    const raw = window.localStorage.getItem(USER_STORAGE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as PetugasUser;
+  } catch {
+    return null;
+  }
+}
+
+export function saveAuthSession(token: string, user: PetugasUser): void {
+  try {
+    window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    window.localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function clearAuthSession(): void {
+  try {
+    window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+    window.localStorage.removeItem(USER_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+async function apiFetch<T>(
+  path: string,
+  options: RequestInit = {},
+  requiresAuth = true
+): Promise<T> {
+  const headers = new Headers(options.headers);
+  if (!headers.has('Content-Type') && options.body) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  if (requiresAuth) {
+    const token = getStoredToken();
+    if (!token) {
+      throw new ApiError('Sesi login tidak ditemukan. Silakan masuk kembali.', 401);
+    }
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...options,
+    headers,
+  });
+
+  if (!response.ok) {
+    let detail = `Permintaan gagal (${response.status})`;
+    try {
+      const errBody = (await response.json()) as { detail?: string };
+      if (errBody?.detail) {
+        detail = errBody.detail;
       }
-      onData(snapshot.data() as ClinicQueue);
+    } catch {
+      // Response is not JSON
+    }
+    if (response.status === 401) {
+      clearAuthSession();
+    }
+    throw new ApiError(detail, response.status);
+  }
+
+  return (await response.json()) as T;
+}
+
+export async function loginPetugas(
+  username: string,
+  password: string
+): Promise<TokenResponse> {
+  const result = await apiFetch<TokenResponse>(
+    '/api/auth/petugas/login',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        username: username.trim(),
+        password,
+      }),
     },
-    (error) => {
-      try {
-        handleFirestoreError(error, OperationType.GET, path);
-      } catch (wrapped) {
-        onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-      }
-    }
+    false
   );
+  saveAuthSession(result.access_token, result.user);
+  return result;
 }
 
-export function subscribeQueueItems(
-  uid: string,
-  onData: (tickets: QueueTicket[]) => void,
-  onError: (err: Error) => void
-): Unsubscribe {
-  const path = `clinics/${uid}/queue_items`;
-  const q = query(
-    collection(db, 'clinics', uid, 'queue_items'),
-    where('ownerId', '==', uid),
-    limit(100)
-  );
+export async function verifyCurrentSession(): Promise<{
+  sub: string;
+  role: string;
+  username?: string;
+}> {
+  return apiFetch('/api/auth/me', { method: 'GET' }, true);
+}
 
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const rows: QueueTicket[] = snapshot.docs.map((d) => ({
-        id: d.id,
-        ...(d.data() as Omit<QueueTicket, 'id'>),
-      }));
-      rows.sort((a, b) => a.ticketNumber - b.ticketNumber);
-      onData(rows);
+export async function fetchSesiList(): Promise<SesiPelayanan[]> {
+  return apiFetch<SesiPelayanan[]>('/api/sesi', { method: 'GET' }, false);
+}
+
+export async function createSesiPelayanan(payload: {
+  tanggal: string;
+  jam_mulai: string;
+  jam_selesai: string;
+  kuota: number;
+  status_sesi: 'buka' | 'tutup';
+}): Promise<SesiPelayanan> {
+  return apiFetch<SesiPelayanan>(
+    '/api/petugas/sesi',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
     },
-    (error) => {
-      try {
-        handleFirestoreError(error, OperationType.LIST, path);
-      } catch (wrapped) {
-        onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-      }
-    }
+    true
   );
 }
 
-export interface CallResult {
-  code: string;
-  number: number;
-  patientLabel: string;
-  serviceUnit: string;
+export async function fetchAntreanPetugas(
+  idSesi?: number
+): Promise<AntreanItem[]> {
+  const qs = idSesi !== undefined ? `?id_sesi=${encodeURIComponent(String(idSesi))}` : '';
+  return apiFetch<AntreanItem[]>(`/api/petugas/antrean${qs}`, { method: 'GET' }, true);
 }
 
-export async function callNextNumberOnServer(
-  uid: string,
-  staffName: string,
-  activeCalledId: string | null,
-  nextWaitingId: string | null
-): Promise<CallResult> {
-  const safeName = sanitizeText(staffName, 100, 'Petugas Klinik');
-  const clinicPath = `clinics/${uid}`;
-  const clinicRef = doc(db, 'clinics', uid);
-  const activeRef = activeCalledId
-    ? doc(db, 'clinics', uid, 'queue_items', activeCalledId)
-    : null;
-  const nextRef = nextWaitingId
-    ? doc(db, 'clinics', uid, 'queue_items', nextWaitingId)
-    : null;
-
-  try {
-    return await runTransaction(db, async (tx) => {
-      const clinicSnap = await tx.get(clinicRef);
-      if (!clinicSnap.exists()) {
-        throw new Error('Data antrian klinik belum ditemukan.');
-      }
-      const clinic = clinicSnap.data() as ClinicQueue;
-
-      const activeSnap = activeRef ? await tx.get(activeRef) : null;
-      const nextSnap = nextRef ? await tx.get(nextRef) : null;
-
-      if (activeRef && activeSnap?.exists() && activeSnap.data().status === 'called') {
-        tx.update(activeRef, {
-          status: 'completed',
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      if (nextRef && nextSnap?.exists() && nextSnap.data().status === 'waiting') {
-        const nextTicket = nextSnap.data() as Omit<QueueTicket, 'id'>;
-        tx.update(nextRef, {
-          status: 'called',
-          updatedAt: serverTimestamp(),
-        });
-
-        const nextSeq = Math.max(clinic.nextTicketNumber, nextTicket.ticketNumber + 1);
-        tx.update(clinicRef, {
-          currentNumber: nextTicket.ticketNumber,
-          currentCode: nextTicket.displayCode,
-          currentPatientLabel: nextTicket.patientLabel,
-          currentServiceUnit: nextTicket.serviceUnit,
-          nextTicketNumber: nextSeq,
-          calledCount: clinic.calledCount + 1,
-          updatedByName: safeName,
-          updatedAt: serverTimestamp(),
-        });
-
-        return {
-          code: nextTicket.displayCode,
-          number: nextTicket.ticketNumber,
-          patientLabel: nextTicket.patientLabel,
-          serviceUnit: nextTicket.serviceUnit,
-        };
-      }
-
-      const nextNum = Math.max(clinic.currentNumber + 1, clinic.nextTicketNumber);
-      const nextCode = formatQueueCode(clinic.prefix, nextNum);
-      const fallbackUnit = sanitizeText(
-        clinic.counterName.split('·')[0] || 'Poli Umum',
-        60,
-        'Poli Umum'
-      );
-
-      tx.update(clinicRef, {
-        currentNumber: nextNum,
-        currentCode: nextCode,
-        currentPatientLabel: 'Pasien Umum',
-        currentServiceUnit: fallbackUnit,
-        nextTicketNumber: nextNum + 1,
-        calledCount: clinic.calledCount + 1,
-        updatedByName: safeName,
-        updatedAt: serverTimestamp(),
-      });
-
-      return {
-        code: nextCode,
-        number: nextNum,
-        patientLabel: 'Pasien Umum',
-        serviceUnit: fallbackUnit,
-      };
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, clinicPath);
-  }
+export async function callNextQueueOnServer(
+  idSesi: number
+): Promise<CallNextResponse> {
+  return apiFetch<CallNextResponse>(
+    `/api/petugas/sesi/${idSesi}/panggil-selanjutnya`,
+    { method: 'POST' },
+    true
+  );
 }
 
-export async function callSpecificTicketOnServer(
-  uid: string,
-  staffName: string,
-  activeCalledId: string | null,
-  targetTicketId: string
-): Promise<CallResult> {
-  const safeName = sanitizeText(staffName, 100, 'Petugas Klinik');
-  const clinicPath = `clinics/${uid}`;
-  const clinicRef = doc(db, 'clinics', uid);
-  const activeRef =
-    activeCalledId && activeCalledId !== targetTicketId
-      ? doc(db, 'clinics', uid, 'queue_items', activeCalledId)
-      : null;
-  const targetRef = doc(db, 'clinics', uid, 'queue_items', targetTicketId);
-
-  try {
-    return await runTransaction(db, async (tx) => {
-      const clinicSnap = await tx.get(clinicRef);
-      if (!clinicSnap.exists()) {
-        throw new Error('Data antrian klinik belum ditemukan.');
-      }
-      const clinic = clinicSnap.data() as ClinicQueue;
-      const activeSnap = activeRef ? await tx.get(activeRef) : null;
-      const targetSnap = await tx.get(targetRef);
-
-      if (!targetSnap.exists()) {
-        throw new Error('Nomor antrian tidak ditemukan.');
-      }
-      const target = targetSnap.data() as Omit<QueueTicket, 'id'>;
-      if (target.status !== 'waiting') {
-        throw new Error('Nomor antrian sudah diproses.');
-      }
-
-      if (activeRef && activeSnap?.exists() && activeSnap.data().status === 'called') {
-        tx.update(activeRef, {
-          status: 'completed',
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      tx.update(targetRef, {
-        status: 'called',
-        updatedAt: serverTimestamp(),
-      });
-
-      tx.update(clinicRef, {
-        currentNumber: target.ticketNumber,
-        currentCode: target.displayCode,
-        currentPatientLabel: target.patientLabel,
-        currentServiceUnit: target.serviceUnit,
-        nextTicketNumber: Math.max(clinic.nextTicketNumber, target.ticketNumber + 1),
-        calledCount: clinic.calledCount + 1,
-        updatedByName: safeName,
-        updatedAt: serverTimestamp(),
-      });
-
-      return {
-        code: target.displayCode,
-        number: target.ticketNumber,
-        patientLabel: target.patientLabel,
-        serviceUnit: target.serviceUnit,
-      };
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, clinicPath);
-  }
+export async function recallQueueOnServer(
+  idAntrean: number
+): Promise<{ message: string; id_antrean: number; status_antrean: string }> {
+  return apiFetch(
+    `/api/petugas/antrean/${idAntrean}/panggil-ulang`,
+    { method: 'POST' },
+    true
+  );
 }
 
-export async function skipQueueTicketOnServer(
-  uid: string,
-  ticketId: string
-): Promise<void> {
-  const path = `clinics/${uid}/queue_items/${ticketId}`;
-  try {
-    await updateDoc(doc(db, 'clinics', uid, 'queue_items', ticketId), {
-      status: 'skipped',
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+export async function startServiceOnServer(
+  idAntrean: number
+): Promise<{ id_antrean: number; status_antrean: string }> {
+  return apiFetch(
+    `/api/petugas/antrean/${idAntrean}/mulai-pelayanan`,
+    { method: 'POST' },
+    true
+  );
 }
 
-export async function addQueueTicketOnServer(
-  uid: string,
-  staffName: string,
-  input: {
-    patientLabel: string;
-    serviceUnit: string;
-    notes?: string;
-  }
-): Promise<string> {
-  const safeName = sanitizeText(staffName, 100, 'Petugas Klinik');
-  const safePatient = sanitizeText(input.patientLabel, 100, 'Pasien Umum');
-  const safeUnit = sanitizeText(input.serviceUnit, 60, 'Poli Umum');
-  const safeNotes = sanitizeText(input.notes || '', 160, '');
-  const path = `clinics/${uid}/queue_items`;
-  const clinicRef = doc(db, 'clinics', uid);
-
-  try {
-    return await runTransaction(db, async (tx) => {
-      const clinicSnap = await tx.get(clinicRef);
-      if (!clinicSnap.exists()) {
-        throw new Error('Data klinik belum siap.');
-      }
-      const clinic = clinicSnap.data() as ClinicQueue;
-      const ticketNumber = clinic.nextTicketNumber;
-      const displayCode = formatQueueCode(clinic.prefix, ticketNumber);
-      const itemId = `ticket_${ticketNumber}_${Date.now()}`;
-      const ticketRef = doc(db, 'clinics', uid, 'queue_items', itemId);
-
-      tx.update(clinicRef, {
-        nextTicketNumber: ticketNumber + 1,
-        updatedByName: safeName,
-        updatedAt: serverTimestamp(),
-      });
-
-      tx.set(ticketRef, {
-        ownerId: uid,
-        clinicId: uid,
-        ticketNumber,
-        displayCode,
-        patientLabel: safePatient,
-        serviceUnit: safeUnit,
-        status: 'waiting',
-        notes: safeNotes,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-
-      return displayCode;
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
-  }
+export async function completeQueueOnServer(
+  idAntrean: number
+): Promise<{ id_antrean: number; status_antrean: string }> {
+  return apiFetch(
+    `/api/petugas/antrean/${idAntrean}/selesai`,
+    { method: 'POST' },
+    true
+  );
 }
 
-const SAMPLE_PATIENTS: Array<{
-  patientLabel: string;
-  serviceUnit: string;
-  notes: string;
-}> = [
-  { patientLabel: 'Siti Rahmawati', serviceUnit: 'Poli Umum', notes: 'Kontrol tekanan darah' },
-  { patientLabel: 'Budi Santoso', serviceUnit: 'Poli Umum', notes: 'Keluhan demam & batuk' },
-  { patientLabel: 'Dewi Anggraini', serviceUnit: 'Poli Gigi', notes: 'Pembersihan karang gigi' },
-  { patientLabel: 'Ahmad Fauzan', serviceUnit: 'Poli Umum', notes: 'Surat keterangan sehat' },
-  { patientLabel: 'Rina Kusuma', serviceUnit: 'Poli Anak', notes: 'Imunisasi rutin' },
-  { patientLabel: 'Hendra Wijaya', serviceUnit: 'Poli Umum', notes: 'Konsultasi hasil lab' },
-];
-
-export async function seedSampleTicketsOnServer(
-  uid: string,
-  staffName: string
-): Promise<void> {
-  const safeName = sanitizeText(staffName, 100, 'Petugas Klinik');
-  const path = `clinics/${uid}/queue_items`;
-  const clinicRef = doc(db, 'clinics', uid);
-
-  try {
-    await runTransaction(db, async (tx) => {
-      const clinicSnap = await tx.get(clinicRef);
-      if (!clinicSnap.exists()) {
-        throw new Error('Data klinik belum siap.');
-      }
-      const clinic = clinicSnap.data() as ClinicQueue;
-      let nextNum = clinic.nextTicketNumber;
-      const baseTs = Date.now();
-
-      for (let i = 0; i < SAMPLE_PATIENTS.length; i++) {
-        const sample = SAMPLE_PATIENTS[i];
-        const ticketNumber = nextNum;
-        const displayCode = formatQueueCode(clinic.prefix, ticketNumber);
-        const itemId = `ticket_${ticketNumber}_${baseTs}_${i}`;
-        const ticketRef = doc(db, 'clinics', uid, 'queue_items', itemId);
-
-        tx.set(ticketRef, {
-          ownerId: uid,
-          clinicId: uid,
-          ticketNumber,
-          displayCode,
-          patientLabel: sample.patientLabel,
-          serviceUnit: sample.serviceUnit,
-          status: 'waiting',
-          notes: sample.notes,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-
-        nextNum += 1;
-      }
-
-      tx.update(clinicRef, {
-        nextTicketNumber: nextNum,
-        updatedByName: safeName,
-        updatedAt: serverTimestamp(),
-      });
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
-  }
+export async function cancelQueueOnServer(
+  idAntrean: number
+): Promise<{ id_antrean: number; status_antrean: string }> {
+  return apiFetch(
+    `/api/petugas/antrean/${idAntrean}/batal`,
+    { method: 'POST' },
+    true
+  );
 }
 
-export async function updateClinicConfigOnServer(
-  uid: string,
-  staffName: string,
-  config: {
-    clinicName: string;
-    counterName: string;
-    prefix: string;
+function buildWebSocketUrl(idSesi: number): string {
+  if (API_BASE_URL) {
+    const wsBase = API_BASE_URL.replace(/^http/i, 'ws');
+    return `${wsBase}/ws/antrean/${idSesi}`;
   }
-): Promise<void> {
-  const safeName = sanitizeText(staffName, 100, 'Petugas Klinik');
-  const safeClinicName = sanitizeText(config.clinicName, 100, 'Klinik Pratama Sehat');
-  const safeCounterName = sanitizeText(config.counterName, 60, 'Poli Umum · Loket 1');
-  const cleanPrefix =
-    config.prefix
-      .toUpperCase()
-      .replace(/[^A-Z0-9]/g, '')
-      .slice(0, 5) || 'A';
-
-  const path = `clinics/${uid}`;
-  try {
-    await updateDoc(doc(db, 'clinics', uid), {
-      clinicName: safeClinicName,
-      counterName: safeCounterName,
-      prefix: cleanPrefix,
-      updatedByName: safeName,
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${protocol}//${window.location.host}/ws/antrean/${idSesi}`;
 }
 
-export async function resetDailyQueueOnServer(
-  uid: string,
-  staffName: string,
-  ticketIds: string[]
-): Promise<void> {
-  const safeName = sanitizeText(staffName, 100, 'Petugas Klinik');
-  const clinicPath = `clinics/${uid}`;
-  try {
-    const batch = writeBatch(db);
-    for (const id of ticketIds.slice(0, 450)) {
-      batch.delete(doc(db, 'clinics', uid, 'queue_items', id));
+export function connectSessionWebSocket(
+  idSesi: number,
+  onSnapshot: (snapshot: SessionLiveSnapshot) => void,
+  onConnectionChange?: (connected: boolean) => void
+): () => void {
+  let socket: WebSocket | null = null;
+  let reconnectTimer: number | null = null;
+  let closedByClient = false;
+
+  const connect = () => {
+    if (closedByClient) return;
+    try {
+      socket = new WebSocket(buildWebSocketUrl(idSesi));
+    } catch {
+      onConnectionChange?.(false);
+      return;
     }
-    batch.update(doc(db, 'clinics', uid), {
-      currentNumber: 0,
-      currentCode: '---',
-      currentPatientLabel: 'Belum ada nomor dipanggil',
-      currentServiceUnit: 'Poli Umum',
-      nextTicketNumber: 1,
-      calledCount: 0,
-      updatedByName: safeName,
-      updatedAt: serverTimestamp(),
-    });
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, clinicPath);
-  }
-}
 
-export async function deleteQueueTicketOnServer(
-  uid: string,
-  ticketId: string
-): Promise<void> {
-  const path = `clinics/${uid}/queue_items/${ticketId}`;
-  try {
-    await deleteDoc(doc(db, 'clinics', uid, 'queue_items', ticketId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
+    socket.onopen = () => {
+      onConnectionChange?.(true);
+    };
+
+    socket.onmessage = (event) => {
+      try {
+        const data = JSON.parse(String(event.data)) as SessionLiveSnapshot;
+        if (data && data.id_sesi === idSesi) {
+          onSnapshot(data);
+        }
+      } catch {
+        // Ignore malformed WS payloads
+      }
+    };
+
+    socket.onclose = () => {
+      onConnectionChange?.(false);
+      if (!closedByClient) {
+        reconnectTimer = window.setTimeout(connect, 3000);
+      }
+    };
+
+    socket.onerror = () => {
+      onConnectionChange?.(false);
+    };
+  };
+
+  connect();
+
+  return () => {
+    closedByClient = true;
+    if (reconnectTimer !== null) {
+      window.clearTimeout(reconnectTimer);
+    }
+    if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
+      socket.close();
+    }
+  };
 }

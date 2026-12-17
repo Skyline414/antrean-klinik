@@ -1,52 +1,61 @@
 import { motion } from 'motion/react';
-import { BellRing, ChevronRight, Volume2, VolumeX } from 'lucide-react';
-import type { ClinicQueue, QueueTicket } from '../types/queue';
+import {
+  BellRing,
+  CheckCircle2,
+  ChevronRight,
+  Play,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import type { AntreanItem, SesiPelayanan } from '../types/queue';
 
 interface ActiveQueuePanelProps {
-  clinic: ClinicQueue | null;
-  nextWaitingTicket: QueueTicket | null;
+  sesi: SesiPelayanan | null;
+  activeTicket: AntreanItem | null;
+  nextWaitingTicket: AntreanItem | null;
   waitingCount: number;
+  completedCount: number;
   isLoading: boolean;
   isCalling: boolean;
+  isBusy: boolean;
   soundEnabled: boolean;
+  lastUpdatedAt: string | null;
   onToggleSound: () => void;
   onCallNext: () => void;
   onRepeatCall: () => void;
-  nextAutoCode: string;
+  onStartService: () => void;
+  onCompleteService: () => void;
 }
 
-function formatUpdatedTime(clinic: ClinicQueue | null): string {
-  if (!clinic?.updatedAt || clinic.currentNumber === 0) {
-    return 'Belum ada panggilan';
-  }
-  try {
-    const date = clinic.updatedAt.toDate();
-    return `Diperbarui ${date.toLocaleTimeString('id-ID', {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    })}`;
-  } catch {
-    return 'Tersinkron ke server';
-  }
+function formatSessionHours(sesi: SesiPelayanan | null): string {
+  if (!sesi) return 'Belum ada sesi dipilih';
+  const start = sesi.jam_mulai.slice(0, 5);
+  const end = sesi.jam_selesai.slice(0, 5);
+  return `Sesi #${sesi.id_sesi} · ${sesi.tanggal} (${start}–${end})`;
 }
 
 export function ActiveQueuePanel({
-  clinic,
+  sesi,
+  activeTicket,
   nextWaitingTicket,
   waitingCount,
+  completedCount,
   isLoading,
   isCalling,
+  isBusy,
   soundEnabled,
+  lastUpdatedAt,
   onToggleSound,
   onCallNext,
   onRepeatCall,
-  nextAutoCode,
+  onStartService,
+  onCompleteService,
 }: ActiveQueuePanelProps) {
-  const currentCode = clinic?.currentCode || '---';
-  const hasActiveCall = (clinic?.currentNumber || 0) > 0;
-  const upcomingCode = nextWaitingTicket?.displayCode || nextAutoCode;
-  const upcomingPatient = nextWaitingTicket?.patientLabel || 'Nomor urut berikutnya';
+  const currentCode = activeTicket?.kode_antrean || '---';
+  const hasActiveCall = Boolean(activeTicket);
+  const upcomingCode = nextWaitingTicket?.kode_antrean || '---';
+  const upcomingPatient =
+    nextWaitingTicket?.nama_pasien || 'Belum ada antrean menunggu';
 
   return (
     <section
@@ -64,11 +73,28 @@ export function ActiveQueuePanel({
           <span aria-hidden="true" className="text-slate-300">
             ·
           </span>
-          <span>{clinic?.counterName || 'Poli Umum · Loket 1'}</span>
+          <span>{formatSessionHours(sesi)}</span>
+          {activeTicket && (
+            <span
+              className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
+                activeTicket.status_antrean === 'Dilayani'
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                  : 'bg-teal-50 text-teal-700 border border-teal-200'
+              }`}
+            >
+              {activeTicket.status_antrean}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-4 text-xs text-slate-500 font-mono tabular-nums">
-          <span>{formatUpdatedTime(clinic)}</span>
+          <span>
+            {lastUpdatedAt
+              ? `Diperbarui ${lastUpdatedAt}`
+              : hasActiveCall
+                ? 'Tersinkron ke server'
+                : 'Belum ada panggilan'}
+          </span>
         </div>
       </div>
 
@@ -89,19 +115,23 @@ export function ActiveQueuePanel({
           )}
 
           <div className="flex flex-wrap items-center gap-2 text-base text-slate-600">
-            {hasActiveCall ? (
+            {activeTicket ? (
               <>
                 <span className="font-medium text-slate-900">
-                  {clinic?.currentPatientLabel}
+                  {activeTicket.nama_pasien}
                 </span>
                 <span aria-hidden="true" className="text-slate-300">
                   ·
                 </span>
-                <span>{clinic?.currentServiceUnit}</span>
+                <span className="font-mono text-sm text-slate-500">
+                  {activeTicket.no_hp}
+                </span>
               </>
             ) : (
               <span>
-                Tekan tombol Panggil Berikutnya untuk memulai panggilan antrian.
+                {waitingCount > 0
+                  ? 'Tekan tombol Panggil Berikutnya untuk memulai panggilan antrean.'
+                  : 'Belum ada nomor antrean aktif pada sesi ini.'}
               </span>
             )}
           </div>
@@ -111,8 +141,13 @@ export function ActiveQueuePanel({
           <button
             type="button"
             onClick={onCallNext}
-            disabled={isLoading || isCalling}
-            className="min-h-[40px] inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-teal-700 hover:bg-teal-800 active:bg-teal-900 disabled:opacity-60 disabled:cursor-not-allowed rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 whitespace-nowrap shrink-0 cursor-pointer"
+            disabled={isLoading || isCalling || isBusy || !sesi || waitingCount === 0}
+            title={
+              waitingCount === 0
+                ? 'Tidak ada antrean Menunggu pada sesi ini'
+                : 'Panggil nomor antrean berikutnya dan simpan ke server'
+            }
+            className="min-h-[40px] inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-teal-700 hover:bg-teal-800 active:bg-teal-900 disabled:opacity-55 disabled:cursor-not-allowed rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <span>
               {isCalling ? 'Menyimpan...' : 'Panggil Berikutnya'}
@@ -123,18 +158,44 @@ export function ActiveQueuePanel({
           <button
             type="button"
             onClick={onRepeatCall}
-            disabled={isLoading || !hasActiveCall}
+            disabled={isLoading || isBusy || !hasActiveCall}
             className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <BellRing className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>Panggil Ulang</span>
           </button>
 
+          {activeTicket?.status_antrean === 'Dipanggil' && (
+            <button
+              type="button"
+              onClick={onStartService}
+              disabled={isLoading || isBusy}
+              className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-sm font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-45 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Play className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Mulai Layani</span>
+            </button>
+          )}
+
+          {hasActiveCall && (
+            <button
+              type="button"
+              onClick={onCompleteService}
+              disabled={isLoading || isBusy}
+              className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
+              <span>Selesai</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onToggleSound}
             aria-pressed={soundEnabled}
-            title={soundEnabled ? 'Matikan suara panggilan' : 'Aktifkan suara panggilan'}
+            title={
+              soundEnabled ? 'Matikan suara panggilan' : 'Aktifkan suara panggilan'
+            }
             className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500 whitespace-nowrap shrink-0 cursor-pointer"
           >
             {soundEnabled ? (
@@ -173,10 +234,10 @@ export function ActiveQueuePanel({
 
         <div className="space-y-1">
           <p className="text-xs font-medium text-slate-500">
-            Dipanggil Hari Ini
+            Selesai Dilayani
           </p>
           <p className="text-lg font-mono tabular-nums font-semibold text-slate-900">
-            {clinic?.calledCount ?? 0} nomor
+            {completedCount} pasien
           </p>
         </div>
       </div>
