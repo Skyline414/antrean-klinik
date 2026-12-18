@@ -15,7 +15,7 @@ import { useAuth } from "../context/auth";
 import { PRIMARY } from "../constants/warna";
 
 export default function Login() {
-  const { signIn } = useAuth();
+  const { signIn, expired } = useAuth();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -78,6 +78,11 @@ export default function Login() {
             onSubmitEditing={onSubmit}
           />
 
+          {expired && !error && (
+            <Text style={styles.noticeText}>
+              Sesi habis, silakan masuk lagi
+            </Text>
+          )}
           {error && <Text style={styles.errorText}>{error}</Text>}
 
           <TouchableOpacity
@@ -145,6 +150,7 @@ const styles = StyleSheet.create({
   },
   buttonOff: { opacity: 0.6 },
   buttonText: { color: "#fff", fontWeight: "700", fontSize: 16 },
+  noticeText: { color: "#92400e", marginTop: 8, fontSize: 14 },
   link: { alignItems: "center", paddingVertical: 12 },
   linkText: { fontSize: 14, color: "#6b7280" },
   linkBold: { color: PRIMARY, fontWeight: "700" },

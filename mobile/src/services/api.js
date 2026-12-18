@@ -24,6 +24,12 @@ export class ApiError extends Error {
 
 let token = null;
 let patient = null;
+let onUnauthorized = null;
+
+// Dipanggil sekali kalau server menolak token (kedaluwarsa)
+export const setUnauthorizedHandler = (fn) => {
+  onUnauthorized = fn;
+};
 
 function errorMessage(data) {
   const message = data?.detail ?? data?.message ?? data?.error;
@@ -63,6 +69,12 @@ async function request(path, { method = "GET", body } = {}) {
   try {
     data = await res.json();
   } catch {}
+
+  if (res.status === 401 && token) {
+    // token sudah tidak berlaku, minta app kembali ke login
+    onUnauthorized?.();
+    throw new ApiError("Sesi habis, silakan masuk lagi", 401);
+  }
 
   if (!res.ok) {
     throw new ApiError(
