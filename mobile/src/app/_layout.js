@@ -35,6 +35,7 @@ function RootStack() {
       </Stack.Protected>
       <Stack.Protected guard={!loggedIn} redirectTo="beranda">
         <Stack.Screen name="index" options={{ headerShown: false }} />
+        <Stack.Screen name="daftar" options={{ title: "Daftar Akun" }} />
       </Stack.Protected>
     </Stack>
   );

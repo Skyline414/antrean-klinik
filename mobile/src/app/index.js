@@ -10,11 +10,13 @@ import {
   ScrollView,
   Image,
 } from "react-native";
+import { useRouter } from "expo-router";
 import { useAuth } from "../context/auth";
 import { PRIMARY } from "../constants/warna";
 
 export default function Login() {
   const { signIn } = useAuth();
+  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState(null);
@@ -89,6 +91,16 @@ export default function Login() {
               <Text style={styles.buttonText}>Masuk</Text>
             )}
           </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.link}
+            onPress={() => router.push("/daftar")}
+            disabled={loading}
+          >
+            <Text style={styles.linkText}>
+              Belum punya akun? <Text style={styles.linkBold}>Daftar</Text>
+            </Text>
+          </TouchableOpacity>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -133,4 +145,7 @@ const styles = StyleSheet.create({
   },
   buttonOff: { opacity: 0.6 },
   buttonText: { color: "#fff", fontWeight: "700", fontSize: 16 },
+  link: { alignItems: "center", paddingVertical: 12 },
+  linkText: { fontSize: 14, color: "#6b7280" },
+  linkBold: { color: PRIMARY, fontWeight: "700" },
 });

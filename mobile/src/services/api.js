@@ -2,8 +2,8 @@ import * as SecureStore from "expo-secure-store";
 import { mockRequest } from "./mock";
 import { toList, unwrap, mapQueue, mapPatient, mapSession } from "./mapper";
 
-// Isi di file .env, contoh: EXPO_PUBLIC_API_URL=http://192.168.1.10:8000
-// Kalau kosong, app pakai data palsu (mock.js).
+// Isi di file .env.local, contoh: EXPO_PUBLIC_API_URL=http://192.168.1.10:8000/api
+// Harus diakhiri /api. Kalau kosong, app pakai data palsu (mock.js).
 const BASE_URL = process.env.EXPO_PUBLIC_API_URL;
 const USE_MOCK = !BASE_URL;
 const TOKEN_KEY = "token";
@@ -27,6 +27,8 @@ let patient = null;
 
 function errorMessage(data) {
   const message = data?.detail ?? data?.message ?? data?.error;
+  // FastAPI mengirim daftar kesalahan kalau isian tidak lolos pemeriksaan
+  if (Array.isArray(message)) return "Data yang dikirim tidak valid";
   return typeof message === "string" ? message : null;
 }
 
@@ -108,18 +110,43 @@ export async function logout() {
 
 // ---- fungsi untuk layar (hasilnya sudah bentuk tetap) ----
 
-// -> { token, patient }
-export async function login(email, password) {
-  const data =
-    unwrap(
-      await request("/auth/login", { method: "POST", body: { email, password } })
-    ) ?? {};
+// Simpan token dan data pasien dari respons login atau daftar
+async function startSession(raw) {
+  const data = unwrap(raw) ?? {};
   const newToken = data.token ?? data.access_token;
-  if (!newToken) throw new ApiError("Respons login tidak berisi token");
+  if (!newToken) throw new ApiError("Respons tidak berisi token");
   const newPatient = mapPatient(data.pasien ?? data.user);
   await saveToken(newToken);
   await savePatient(newPatient);
   return { token: newToken, patient: newPatient };
+}
+
+// -> { token, patient }
+export async function login(email, password) {
+  return startSession(
+    await request("/auth/pasien/login", {
+      method: "POST",
+      body: { email, password },
+    })
+  );
+}
+
+// form: { name, nik, phone, address, email, password }
+// -> { token, patient } (langsung masuk setelah daftar)
+export async function register(form) {
+  return startSession(
+    await request("/auth/pasien/register", {
+      method: "POST",
+      body: {
+        nama_pasien: form.name,
+        nik: form.nik,
+        no_hp: form.phone,
+        alamat: form.address,
+        email: form.email,
+        password: form.password,
+      },
+    })
+  );
 }
 
 // -> [session]
@@ -130,11 +157,27 @@ export async function getSessions() {
 // -> queue
 export async function takeQueue(sessionId) {
   return mapQueue(
-    await request("/antrean", { method: "POST", body: { id_sesi: sessionId } })
+    await request("/antrean/ambil", {
+      method: "POST",
+      body: { id_sesi: sessionId },
+    })
   );
 }
 
 // -> queue
+// Backend tidak punya GET /antrean/{id}. Cari di daftar antrean aktif,
+// lalu di riwayat (Selesai dan Batal tidak ada di daftar aktif).
 export async function getQueueStatus(queueId) {
-  return mapQueue(await request("/antrean/" + queueId));
+  const find = (list) =>
+    toList(list)
+      .map(mapQueue)
+      .find((queue) => String(queue.id) === String(queueId));
+
+  const active = find(await request("/antrean/saya"));
+  if (active) return active;
+
+  const old = find(await request("/antrean/riwayat"));
+  if (old) return old;
+
+  throw new ApiError("Antrean tidak ditemukan", 404);
 }

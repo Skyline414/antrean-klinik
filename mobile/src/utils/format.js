@@ -12,6 +12,3 @@ export function formatDate(value) {
 
 // "08:00", "12:00" -> "08:00 - 12:00"
 export const formatTimeRange = (start, end) => (start ?? "-") + " - " + (end ?? "-");
-
-// 7 -> "7", kosong -> "-"
-export const formatNumber = (n) => (n == null ? "-" : String(n));

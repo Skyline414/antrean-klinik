@@ -80,7 +80,8 @@ export function mapSession(raw) {
   };
 }
 
-// { id, sessionId, number, status, nowServing, estimatedTime }
+// { id, sessionId, number, code, status, nowServing, estimatedTime }
+// code dan nowServing berbentuk teks dari backend, mis. "A-001"
 // status: Menunggu | Dipanggil | Dilayani | Selesai | Batal
 export function mapQueue(raw) {
   const r = lowerKeys(unwrap(raw));
@@ -88,8 +89,9 @@ export function mapQueue(raw) {
     id: r.id_antrean,
     sessionId: r.id_sesi,
     number: toNumber(r.nomor_antrean),
+    code: r.kode_antrean ?? null,
     status: normalizeStatus(r.status_antrean),
-    nowServing: toNumber(r.nomor_dilayani),
+    nowServing: r.sedang_dilayani ?? null,
     estimatedTime: toClock(r.estimasi_panggil),
   };
 }

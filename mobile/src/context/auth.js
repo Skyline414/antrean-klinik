@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react";
-import { restoreToken, login, logout } from "../services/api";
+import { restoreToken, login, register, logout } from "../services/api";
 
 const AuthContext = createContext(null);
 
@@ -22,13 +22,18 @@ export function AuthProvider({ children }) {
     setLoggedIn(true);
   };
 
+  const signUp = async (form) => {
+    await register(form);
+    setLoggedIn(true);
+  };
+
   const signOut = async () => {
     await logout();
     setLoggedIn(false);
   };
 
   return (
-    <AuthContext.Provider value={{ ready, loggedIn, signIn, signOut }}>
+    <AuthContext.Provider value={{ ready, loggedIn, signIn, signUp, signOut }}>
       {children}
     </AuthContext.Provider>
   );

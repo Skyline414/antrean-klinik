@@ -9,7 +9,6 @@ import { useLocalSearchParams } from "expo-router";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import BadgeStatus from "../components/BadgeStatus";
 import { PRIMARY, statusColors } from "../constants/warna";
-import { formatNumber } from "../utils/format";
 import { getQueueStatus } from "../services/api";
 
 const POLL_MS = 5000;
@@ -70,7 +69,7 @@ export default function QueueStatus() {
 
       <View style={styles.card}>
         <Text style={styles.label}>Nomor Antrean Anda</Text>
-        <Text style={styles.number}>{formatNumber(queue.number)}</Text>
+        <Text style={styles.number}>{queue.code ?? "-"}</Text>
 
         <BadgeStatus
           label={queue.status.toUpperCase()}
@@ -83,7 +82,7 @@ export default function QueueStatus() {
           <MaterialCommunityIcons name="account-voice" size={24} color={PRIMARY} />
           <View style={styles.rowBody}>
             <Text style={styles.label}>Sedang dilayani</Text>
-            <Text style={styles.value}>{formatNumber(queue.nowServing)}</Text>
+            <Text style={styles.value}>{queue.nowServing ?? "-"}</Text>
           </View>
         </View>
 
