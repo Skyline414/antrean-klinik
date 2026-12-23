@@ -1,7 +1,8 @@
-import { AlertCircle, LogIn } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import { AlertCircle, Eye, EyeOff, LogIn } from 'lucide-react';
 
 interface LoginScreenProps {
-  onLogin: () => void;
+  onLogin: (username: string, password: string) => Promise<void>;
   isSigningIn: boolean;
   errorMessage: string | null;
 }
@@ -11,12 +12,22 @@ export function LoginScreen({
   isSigningIn,
   errorMessage,
 }: LoginScreenProps) {
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!username.trim() || !password || isSigningIn) return;
+    await onLogin(username.trim(), password);
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col justify-between">
       <header className="w-full border-b border-slate-200 bg-white">
         <div className="max-w-5xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
           <span className="text-lg font-display font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0">
-            Antrian Klinik
+            Antrean Klinik
           </span>
           <span className="text-sm text-slate-500 whitespace-nowrap shrink-0">
             Portal Petugas Loket
@@ -32,12 +43,12 @@ export function LoginScreen({
                 Sistem Pemanggilan Pasien
               </p>
               <h1 className="text-3xl sm:text-4xl font-display font-bold tracking-tight text-slate-900 text-balance leading-tight">
-                Dashboard Petugas untuk Mengelola Panggilan Antrian Klinik
+                Dashboard Petugas untuk Mengelola Panggilan Antrean Klinik
               </h1>
               <p className="text-base text-slate-600 leading-relaxed max-w-xl">
-                Masuk ke ruang loket untuk memanggil nomor antrian aktif,
-                memperbarui status panggilan langsung ke server, dan memantau
-                urutan pasien berikutnya.
+                Masuk menggunakan akun petugas klinik untuk memanggil nomor
+                antrean aktif, memperbarui status panggilan langsung ke server,
+                dan memantau daftar pasien berikutnya.
               </p>
             </div>
 
@@ -56,7 +67,8 @@ export function LoginScreen({
                   Sinkron ke Server
                 </p>
                 <p className="text-xs text-slate-500 leading-relaxed">
-                  Setiap panggilan tersimpan aman secara real-time di database.
+                  Setiap panggilan tersimpan di backend FastAPI dan disiarkan
+                  real-time.
                 </p>
               </div>
               <div className="space-y-1">
@@ -64,21 +76,25 @@ export function LoginScreen({
                   Daftar Berikutnya
                 </p>
                 <p className="text-xs text-slate-500 leading-relaxed">
-                  Pantau antrian menunggu beserta unit poli tujuan di bawahnya.
+                  Pantau antrean menunggu beserta estimasi waktu panggil di
+                  bawahnya.
                 </p>
               </div>
             </div>
           </div>
 
           <div className="lg:col-span-5">
-            <div className="bg-white border border-slate-200 rounded-xl p-8 space-y-6">
-              <div className="space-y-2">
+            <form
+              onSubmit={(e) => void handleSubmit(e)}
+              className="bg-white border border-slate-200 rounded-xl p-8 space-y-5"
+            >
+              <div className="space-y-1.5">
                 <h2 className="text-xl font-display font-semibold text-slate-900">
                   Login Petugas Klinik
                 </h2>
                 <p className="text-sm text-slate-600 leading-relaxed">
-                  Masuk menggunakan akun Google petugas untuk membuka loket
-                  panggilan hari ini.
+                  Masukkan username dan password petugas untuk membuka loket
+                  panggilan.
                 </p>
               </div>
 
@@ -95,21 +111,85 @@ export function LoginScreen({
                 </div>
               )}
 
+              <div className="space-y-4">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="username-input"
+                    className="block text-xs font-medium text-slate-700"
+                  >
+                    Username Petugas
+                  </label>
+                  <input
+                    id="username-input"
+                    type="text"
+                    required
+                    autoComplete="username"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="Contoh: admin"
+                    className="w-full h-10 px-3 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-teal-700"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="password-input"
+                    className="block text-xs font-medium text-slate-700"
+                  >
+                    Password
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="password-input"
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Masukkan password"
+                      className="w-full h-10 pl-3 pr-10 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-teal-700"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={
+                        showPassword
+                          ? 'Sembunyikan password'
+                          : 'Tampilkan password'
+                      }
+                      className="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer"
+                    >
+                      {showPassword ? (
+                        <EyeOff className="w-4 h-4" aria-hidden="true" />
+                      ) : (
+                        <Eye className="w-4 h-4" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
               <button
-                type="button"
-                onClick={onLogin}
-                disabled={isSigningIn}
+                type="submit"
+                disabled={isSigningIn || !username.trim() || !password}
                 className="w-full min-h-[44px] inline-flex items-center justify-center gap-2.5 px-5 py-2.5 text-sm font-semibold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-60 disabled:cursor-not-allowed rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <LogIn className="w-4 h-4 shrink-0" aria-hidden="true" />
-                {isSigningIn ? 'Menghubungkan akun...' : 'Masuk dengan Google'}
+                {isSigningIn ? 'Memverifikasi...' : 'Masuk ke Dashboard'}
               </button>
 
               <p className="text-xs text-slate-500 leading-relaxed border-t border-slate-100 pt-4">
-                Akses dibatasi untuk petugas terautentikasi. Perubahan nomor
-                panggilan langsung dicatat ke server klinik.
+                Akun default backend: username{' '}
+                <span className="font-mono font-semibold text-slate-700">
+                  admin
+                </span>{' '}
+                / password{' '}
+                <span className="font-mono font-semibold text-slate-700">
+                  admin123
+                </span>
+                .
               </p>
-            </div>
+            </form>
           </div>
         </div>
       </main>
