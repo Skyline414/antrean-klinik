@@ -10,28 +10,52 @@ import {
 import { useRouter } from "expo-router";
 import SessionCard from "../components/SessionCard";
 import { PRIMARY } from "../constants/warna";
-import { getSessions, takeQueue, getPatient } from "../services/api";
+import {
+  getSessions,
+  getActiveQueues,
+  takeQueue,
+  getPatient,
+} from "../services/api";
+
+// tanggal hari ini menurut jam HP, format YYYY-MM-DD
+const todayText = () => {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+
+const POLL_MS = 5000;
 
 export default function Home() {
   const router = useRouter();
   const patient = getPatient();
   const [sessions, setSessions] = useState([]);
+  const [queues, setQueues] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
+  const [takeError, setTakeError] = useState(null);
   const [takingId, setTakingId] = useState(null);
 
   const load = useCallback(async () => {
     try {
-      setSessions(await getSessions());
+      const [newSessions, newQueues] = await Promise.all([
+        getSessions(),
+        getActiveQueues(),
+      ]);
+      setSessions(newSessions);
+      setQueues(newQueues);
       setError(null);
     } catch (e) {
       setError(e.message);
     }
   }, []);
 
+  // muat saat dibuka, lalu ulangi supaya datanya tidak basi
   useEffect(() => {
     load().finally(() => setLoading(false));
+    const timer = setInterval(load, POLL_MS);
+    return () => clearInterval(timer);
   }, [load]);
 
   const onRefresh = async () => {
@@ -40,14 +64,25 @@ export default function Home() {
     setRefreshing(false);
   };
 
+  const openStatus = (queueId) =>
+    router.push({ pathname: "/status", params: { id: String(queueId) } });
+
+  // antrean dari sesi yang sudah lewat tidak dihitung, supaya tidak terkunci
+  const hasActiveQueue = queues.some((q) => {
+    const session = sessions.find((s) => s.id === q.sessionId);
+    return !session || session.date >= todayText();
+  });
+
   const onTakeQueue = async (sessionId) => {
     setTakingId(sessionId);
-    setError(null);
+    setTakeError(null);
     try {
       const queue = await takeQueue(sessionId);
-      router.push({ pathname: "/status", params: { id: String(queue.id) } });
+      setQueues((old) => [...old, queue]); // tombol lain langsung hilang
+      openStatus(queue.id);
+      load();
     } catch (e) {
-      setError(e.message);
+      setTakeError(e.message);
     } finally {
       setTakingId(null);
     }
@@ -63,7 +98,9 @@ export default function Home() {
         </View>
       )}
       <Text style={styles.title}>Sesi Pelayanan</Text>
-      {error && <Text style={styles.errorText}>{error}</Text>}
+      {(takeError || error) && (
+        <Text style={styles.errorText}>{takeError || error}</Text>
+      )}
     </View>
   );
 
@@ -88,14 +125,20 @@ export default function Home() {
       refreshControl={
         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
       }
-      renderItem={({ item }) => (
-        <SessionCard
-          session={item}
-          loading={takingId === item.id}
-          disabled={takingId !== null}
-          onTake={() => onTakeQueue(item.id)}
-        />
-      )}
+      renderItem={({ item }) => {
+        const queue = queues.find((q) => q.sessionId === item.id);
+        return (
+          <SessionCard
+            session={item}
+            queue={queue}
+            canTake={item.isOpen && !hasActiveQueue}
+            loading={takingId === item.id}
+            disabled={takingId !== null}
+            onTake={() => onTakeQueue(item.id)}
+            onView={() => openStatus(queue.id)}
+          />
+        );
+      }}
     />
   );
 }

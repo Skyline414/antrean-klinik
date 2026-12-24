@@ -5,8 +5,17 @@ import { PRIMARY, sessionColors } from "../constants/warna";
 import { formatDate, formatTimeRange } from "../utils/format";
 
 // Kartu satu sesi pelayanan.
+// queue: antrean aktif pasien di sesi ini, kalau ada.
 // loading: kartu ini sedang mengambil antrean. disabled: tombol dikunci.
-export default function SessionCard({ session, loading, disabled, onTake }) {
+export default function SessionCard({
+  session,
+  queue,
+  canTake,
+  loading,
+  disabled,
+  onTake,
+  onView,
+}) {
   return (
     <View style={styles.card}>
       <View style={styles.top}>
@@ -32,18 +41,24 @@ export default function SessionCard({ session, loading, disabled, onTake }) {
         </Text>
       </View>
 
-      {session.isOpen && (
-        <TouchableOpacity
-          style={[styles.button, loading && styles.buttonOff]}
-          onPress={onTake}
-          disabled={disabled}
-        >
-          {loading ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={styles.buttonText}>Ambil Antrean</Text>
-          )}
+      {queue ? (
+        <TouchableOpacity style={styles.button} onPress={onView}>
+          <Text style={styles.buttonText}>Lihat Antrean</Text>
         </TouchableOpacity>
+      ) : (
+        canTake && (
+          <TouchableOpacity
+            style={[styles.button, loading && styles.buttonOff]}
+            onPress={onTake}
+            disabled={disabled}
+          >
+            {loading ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <Text style={styles.buttonText}>Ambil Antrean</Text>
+            )}
+          </TouchableOpacity>
+        )
       )}
     </View>
   );
