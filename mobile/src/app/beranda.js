@@ -68,10 +68,12 @@ export default function Home() {
     router.push({ pathname: "/status", params: { id: String(queueId) } });
 
   // antrean dari sesi yang sudah lewat tidak dihitung, supaya tidak terkunci
-  const hasActiveQueue = queues.some((q) => {
+  const activeQueue = queues.find((q) => {
     const session = sessions.find((s) => s.id === q.sessionId);
     return !session || session.date >= todayText();
   });
+
+  const hasActiveQueue = Boolean(activeQueue);
 
   const onTakeQueue = async (sessionId) => {
     setTakingId(sessionId);
@@ -93,8 +95,20 @@ export default function Home() {
       {patient && (
         <View style={styles.card}>
           <Text style={styles.greeting}>Halo, {patient.name}</Text>
-          <Text style={styles.profileLine}>NIK: {patient.nik}</Text>
-          <Text style={styles.profileLine}>No. HP: {patient.phone}</Text>
+          {activeQueue ? (
+            <>
+              <Text style={styles.profileLine}>
+                Antrean kamu: {activeQueue.code} · {activeQueue.status}
+              </Text>
+              <Text style={styles.profileLine}>
+                Sedang dilayani: {activeQueue.nowServing ?? "-"}
+              </Text>
+            </>
+          ) : (
+            <Text style={styles.profileLine}>
+              Belum ada antrean. Pilih sesi di bawah.
+            </Text>
+          )}
         </View>
       )}
       <Text style={styles.title}>Sesi Pelayanan</Text>
