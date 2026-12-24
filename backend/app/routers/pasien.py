@@ -127,11 +127,11 @@ def get_antrean_aktif_saya(user: dict = Depends(require_pasien)):
                     id_antrean=row["id_antrean"],
                     id_sesi=row["id_sesi"],
                     nomor_antrean=row["nomor_antrean"],
-                    kode_antrean=format_kode_antrean(row["nomor_antrean"]),
+                    kode_antrean=format_kode_antrean(db, row["id_sesi"], row["nomor_antrean"]),
                     tanggal_daftar=str(row["tanggal_daftar"]),
                     estimasi_panggil=str(row["estimasi_panggil"]),
                     status_antrean=row["status_antrean"],
-                    sedang_dilayani=format_kode_antrean(active_in_session["nomor_antrean"])
+                    sedang_dilayani=format_kode_antrean(db, row["id_sesi"], active_in_session["nomor_antrean"])
                     if active_in_session
                     else None,
                     sisa_antrean_di_depan=int(ahead_row["cnt"]) if ahead_row else 0,
@@ -155,23 +155,23 @@ def get_riwayat_antrean(user: dict = Depends(require_pasien)):
                ORDER BY a.tanggal_daftar DESC""",
             (id_pasien,),
         )
-    return [
-        AntreanPasienStatusResponse(
-            id_antrean=row["id_antrean"],
-            id_sesi=row["id_sesi"],
-            nomor_antrean=row["nomor_antrean"],
-            kode_antrean=format_kode_antrean(row["nomor_antrean"]),
-            tanggal_daftar=str(row["tanggal_daftar"]),
-            estimasi_panggil=str(row["estimasi_panggil"]),
-            status_antrean=row["status_antrean"],
-            sedang_dilayani=None,
-            sisa_antrean_di_depan=0,
-            tanggal_sesi=str(row["tanggal_sesi"]),
-            jam_mulai=str(row["jam_mulai"]),
-            jam_selesai=str(row["jam_selesai"]),
-        )
-        for row in rows
-    ]
+        return [
+            AntreanPasienStatusResponse(
+                id_antrean=row["id_antrean"],
+                id_sesi=row["id_sesi"],
+                nomor_antrean=row["nomor_antrean"],
+                kode_antrean=format_kode_antrean(db, row["id_sesi"], row["nomor_antrean"]),
+                tanggal_daftar=str(row["tanggal_daftar"]),
+                estimasi_panggil=str(row["estimasi_panggil"]),
+                status_antrean=row["status_antrean"],
+                sedang_dilayani=None,
+                sisa_antrean_di_depan=0,
+                tanggal_sesi=str(row["tanggal_sesi"]),
+                jam_mulai=str(row["jam_mulai"]),
+                jam_selesai=str(row["jam_selesai"]),
+            )
+            for row in rows
+        ]
 
 
 @router.post("/antrean/{id_antrean}/batal")
@@ -194,7 +194,7 @@ async def batalkan_antrean_pasien(id_antrean: int, user: dict = Depends(require_
         create_notification(
             db,
             id_antrean,
-            f"Antrean {format_kode_antrean(antrean['nomor_antrean'])} telah dibatalkan oleh Anda.",
+            f"Antrean {format_kode_antrean(db, antrean['id_sesi'], antrean['nomor_antrean'])} telah dibatalkan oleh Anda.",
         )
         snapshot = get_session_live_snapshot(db, antrean["id_sesi"])
 

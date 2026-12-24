@@ -105,24 +105,24 @@ def list_antrean_petugas(
     with get_db() as db:
         rows = db.fetchall(query, tuple(params))
 
-    return [
-        AntreanPetugasItemResponse(
-            id_antrean=r["id_antrean"],
-            id_pasien=r["id_pasien"],
-            nama_pasien=r["nama_pasien"],
-            nik=r["nik"],
-            no_hp=r["no_hp"],
-            id_sesi=r["id_sesi"],
-            id_petugas=r["id_petugas"],
-            nama_petugas=r["nama_petugas"],
-            nomor_antrean=r["nomor_antrean"],
-            kode_antrean=format_kode_antrean(r["nomor_antrean"]),
-            tanggal_daftar=str(r["tanggal_daftar"]),
-            estimasi_panggil=str(r["estimasi_panggil"]),
-            status_antrean=r["status_antrean"],
-        )
-        for r in rows
-    ]
+        return [
+            AntreanPetugasItemResponse(
+                id_antrean=r["id_antrean"],
+                id_pasien=r["id_pasien"],
+                nama_pasien=r["nama_pasien"],
+                nik=r["nik"],
+                no_hp=r["no_hp"],
+                id_sesi=r["id_sesi"],
+                id_petugas=r["id_petugas"],
+                nama_petugas=r["nama_petugas"],
+                nomor_antrean=r["nomor_antrean"],
+                kode_antrean=format_kode_antrean(db, r["id_sesi"], r["nomor_antrean"]),
+                tanggal_daftar=str(r["tanggal_daftar"]),
+                estimasi_panggil=str(r["estimasi_panggil"]),
+                status_antrean=r["status_antrean"],
+            )
+            for r in rows
+        ]
 
 
 @router.post("/sesi/{id_sesi}/panggil-selanjutnya")
@@ -154,7 +154,7 @@ async def panggil_antrean_selanjutnya(id_sesi: int, user: dict = Depends(require
             (id_petugas, next_row["id_antrean"]),
         )
 
-        kode = format_kode_antrean(next_row["nomor_antrean"])
+        kode = format_kode_antrean(db, id_sesi, next_row["nomor_antrean"])
         create_notification(
             db,
             next_row["id_antrean"],
@@ -191,7 +191,7 @@ async def panggil_ulang_antrean(id_antrean: int, user: dict = Depends(require_pe
             "UPDATE antrean SET status_antrean = 'Dipanggil', id_petugas = ? WHERE id_antrean = ?",
             (id_petugas, id_antrean),
         )
-        kode = format_kode_antrean(antrean["nomor_antrean"])
+        kode = format_kode_antrean(db, antrean["id_sesi"], antrean["nomor_antrean"])
         create_notification(
             db,
             id_antrean,
@@ -269,7 +269,7 @@ async def batalkan_antrean_petugas(id_antrean: int, user: dict = Depends(require
         create_notification(
             db,
             id_antrean,
-            f"Antrean {format_kode_antrean(antrean['nomor_antrean'])} dibatalkan oleh petugas klinik.",
+            f"Antrean {format_kode_antrean(db, antrean['id_sesi'], antrean['nomor_antrean'])} dibatalkan oleh petugas klinik.",
         )
         snapshot = get_session_live_snapshot(db, antrean["id_sesi"])
 
