@@ -7,9 +7,18 @@ from app.core.config import settings
 from app.core.database import DBConnection
 
 
-def format_kode_antrean(nomor_antrean: int) -> str:
-    """Format queue number as A-001 style (matching Gambar 2.1 Mockup UI)."""
-    return f"A-{nomor_antrean:03d}"
+def format_kode_antrean(db: DBConnection, id_sesi: int, nomor_antrean: int) -> str:
+    """Kode seperti A-001. Huruf = urutan sesi di tanggal itu (A, B, ...)."""
+    row = db.fetchone(
+        """SELECT COUNT(*) AS cnt FROM sesi_pelayanan s
+           JOIN sesi_pelayanan x ON x.tanggal = s.tanggal
+             AND (x.jam_mulai < s.jam_mulai
+                  OR (x.jam_mulai = s.jam_mulai AND x.id_sesi < s.id_sesi))
+           WHERE s.id_sesi = ?""",
+        (id_sesi,),
+    )
+    huruf = chr(ord("A") + int(row["cnt"]))
+    return f"{huruf}-{nomor_antrean:03d}"
 
 
 def create_notification(
@@ -66,7 +75,7 @@ def get_session_live_snapshot(db: DBConnection, id_sesi: int) -> Dict[str, Any]:
         "antrean_aktif": {
             "id_antrean": active_row["id_antrean"],
             "nomor_antrean": active_row["nomor_antrean"],
-            "kode_antrean": format_kode_antrean(active_row["nomor_antrean"]),
+            "kode_antrean": format_kode_antrean(db, id_sesi, active_row["nomor_antrean"]),
             "status_antrean": active_row["status_antrean"],
             "nama_pasien": active_row["nama_pasien"],
         }
@@ -94,7 +103,7 @@ def register_patient_queue(db: DBConnection, id_pasien: int, id_sesi: int) -> Di
     if existing_active:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Anda sudah terdaftar pada sesi ini dengan nomor {format_kode_antrean(existing_active['nomor_antrean'])}",
+            detail=f"Anda sudah terdaftar pada sesi ini dengan nomor {format_kode_antrean(db, id_sesi, existing_active['nomor_antrean'])}",
         )
 
     quota_row = db.fetchone(
@@ -136,7 +145,7 @@ def register_patient_queue(db: DBConnection, id_pasien: int, id_sesi: int) -> Di
     )
     id_antrean = cur.lastrowid
 
-    kode = format_kode_antrean(next_nomor)
+    kode = format_kode_antrean(db, id_sesi, next_nomor)
     create_notification(
         db,
         id_antrean,
@@ -165,7 +174,7 @@ def trigger_h3_notification_if_applicable(db: DBConnection, id_sesi: int, called
     if not upcoming:
         return None
 
-    kode = format_kode_antrean(target_nomor)
+    kode = format_kode_antrean(db, id_sesi, target_nomor)
     return create_notification(
         db,
         upcoming["id_antrean"],
