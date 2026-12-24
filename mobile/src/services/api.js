@@ -176,6 +176,11 @@ export async function takeQueue(sessionId) {
   );
 }
 
+// -> [queue] yang masih Menunggu, Dipanggil, atau Dilayani
+export async function getActiveQueues() {
+  return toList(await request("/antrean/saya")).map(mapQueue);
+}
+
 // -> queue
 // Backend tidak punya GET /antrean/{id}. Cari di daftar antrean aktif,
 // lalu di riwayat (Selesai dan Batal tidak ada di daftar aktif).

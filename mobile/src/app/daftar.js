@@ -50,9 +50,15 @@ const FIELDS = [
     placeholder: "Minimal 6 karakter",
     props: { secureTextEntry: true, autoCapitalize: "none" },
   },
+  {
+    key: "confirmPassword",
+    label: "Konfirmasi password",
+    placeholder: "Ketik ulang password",
+    props: { secureTextEntry: true, autoCapitalize: "none" },
+  },
 ];
 
-const EMPTY = { name: "", nik: "", phone: "", address: "", email: "", password: "" };
+const EMPTY = { name: "", nik: "", phone: "", address: "", email: "", password: "", confirmPassword: "" };
 
 // Hasilnya teks kesalahan, atau null kalau isian sudah benar
 function validate(form) {
@@ -62,6 +68,7 @@ function validate(form) {
   if (form.address.length < 3) return "Alamat harus diisi";
   if (!/^\S+@\S+\.\S+$/.test(form.email)) return "Format email tidak benar";
   if (form.password.length < 6) return "Password minimal 6 karakter";
+  if (form.confirmPassword !== form.password) return "Konfirmasi password tidak sama";
   return null;
 }
 
@@ -81,6 +88,7 @@ export default function Register() {
       address: form.address.trim(),
       email: form.email.trim(),
       password: form.password,
+      confirmPassword: form.confirmPassword,
     };
     const problem = validate(clean);
     if (problem) {
