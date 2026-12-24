@@ -108,7 +108,7 @@ export function ActiveQueuePanel({
               initial={{ opacity: 0.65, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-              className="font-mono tabular-nums font-bold tracking-tight text-slate-900 leading-none text-[clamp(4rem,10vw,7rem)] select-all"
+              className="font-mono tabular-nums font-bold tracking-tight text-slate-900 leading-none text-[clamp(4rem,10vw,7rem)] select-all whitespace-nowrap"
             >
               {currentCode}
             </motion.div>
