@@ -26,9 +26,9 @@ Pasien mendaftar antrean lewat HP, petugas memanggil antrean lewat dashboard web
 
 **App pasien**
 
-| Beranda | Status antrean | Login/Daftar akun |
-|---|---|---|
-| <img src="./docs/screenshots/mobile1.png" width="240" alt="Beranda"> | <img src="./docs/screenshots/mobile2.png" width="240" alt="Status antrean"> | <img src="./docs/screenshots/mobile3.png" width="240" alt="Login"><img src="./docs/screenshots/mobile4.png" width="240" alt="Daftar akun"> |
+| Beranda | Status antrean | Login | Daftar akun |
+|---|---|---|---|
+| <img src="./docs/screenshots/mobile1.png" width="240" alt="Beranda"> | <img src="./docs/screenshots/mobile2.png" width="240" alt="Status antrean"> | <img src="./docs/screenshots/mobile3.png" width="240" alt="Login"> | <img src="./docs/screenshots/mobile4.png" width="240" alt="Daftar akun"> |
 
 **Dashboard petugas**
 
